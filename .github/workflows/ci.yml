@@ -17,7 +17,7 @@ jobs:
     name: RAG API unit tests
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: actions/setup-python@v5
         with:
           python-version: "3.13"
@@ -31,7 +31,7 @@ jobs:
     name: Lint and validate manifests
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: yamllint
         run: pip install --quiet yamllint && yamllint .
@@ -79,7 +79,7 @@ jobs:
     name: Policy tests
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Install the Kyverno CLI matching the deployed Kyverno
         run: |
@@ -111,7 +111,7 @@ jobs:
       REVISION: ${{ github.event.pull_request.head.sha || github.sha }}
       RAG_API_TAG: ci-${{ github.run_id }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: actions/setup-python@v5
         with:
           python-version: "3.13"
