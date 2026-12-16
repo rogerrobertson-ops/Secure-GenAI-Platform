@@ -1,7 +1,7 @@
 # Build from the repository root: docker build -f services/rag-api/Dockerfile .
 # The docs folder is baked in as the knowledge base, so each image version carries the
 # documentation it answers from.
-FROM python:3.13-slim
+FROM python:3.15-slim
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
