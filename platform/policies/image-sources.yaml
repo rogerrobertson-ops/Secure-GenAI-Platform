@@ -1,0 +1,42 @@
+# Only images from approved sources, always with an explicit tag or digest.
+apiVersion: policies.kyverno.io/v1
+kind: ValidatingPolicy
+metadata:
+  name: restrict-image-sources
+  annotations:
+    policies.kyverno.io/title: Approved image sources and pinned tags
+    policies.kyverno.io/category: Supply chain
+spec:
+  validationActions: ["Deny"]
+  failurePolicy: Fail
+  matchConstraints:
+    resourceRules:
+      - apiGroups: [""]
+        apiVersions: ["v1"]
+        operations: ["CREATE", "UPDATE"]
+        resources: ["pods"]
+      - apiGroups: ["apps"]
+        apiVersions: ["v1"]
+        operations: ["CREATE", "UPDATE"]
+        resources: ["deployments", "statefulsets", "daemonsets"]
+      - apiGroups: ["batch"]
+        apiVersions: ["v1"]
+        operations: ["CREATE", "UPDATE"]
+        resources: ["jobs"]
+    # Applies to namespaces that opt in, such as genai and team namespaces
+    namespaceSelector:
+      matchLabels:
+        platform.genai/policy: enforced
+  variables:
+    # Pods and pod controllers alike: check the pod spec wherever it lives
+    - name: podSpec
+      expression: "object.kind == 'Pod' ? object.spec : object.spec.template.spec"
+    - name: approvedSources
+      expression: "['ollama/ollama:', 'pgvector/pgvector:', 'rag-api:', 'ghcr.io/rogerrobertson-ops/']"
+  validations:
+    - expression: "variables.podSpec.containers.all(c, variables.approvedSources.exists(p, c.image.startsWith(p)))"
+      messageExpression: "'Images must come from an approved source: ' + variables.approvedSources.join(', ')"
+    - expression: >-
+        variables.podSpec.containers.all(c,
+          c.image.contains('@sha256:') || (c.image.matches(':[^/]+$') && !c.image.endsWith(':latest')))
+      message: "Images need an explicit tag or digest, and ':latest' is not allowed."

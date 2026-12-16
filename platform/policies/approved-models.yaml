@@ -1,0 +1,43 @@
+# AI governance: only models that have been reviewed (licence, size, safety, data handling)
+# can be configured or downloaded. Adding a model is a pull request to this list.
+apiVersion: policies.kyverno.io/v1
+kind: ValidatingPolicy
+metadata:
+  name: approved-models-only
+  annotations:
+    policies.kyverno.io/title: Approved models only
+    policies.kyverno.io/category: AI governance
+spec:
+  validationActions: ["Deny"]
+  failurePolicy: Fail
+  matchConstraints:
+    resourceRules:
+      - apiGroups: [""]
+        apiVersions: ["v1"]
+        operations: ["CREATE", "UPDATE"]
+        resources: ["pods"]
+      - apiGroups: ["apps"]
+        apiVersions: ["v1"]
+        operations: ["CREATE", "UPDATE"]
+        resources: ["deployments", "statefulsets", "daemonsets"]
+      - apiGroups: ["batch"]
+        apiVersions: ["v1"]
+        operations: ["CREATE", "UPDATE"]
+        resources: ["jobs"]
+    # Applies to namespaces that opt in, such as genai and team namespaces
+    namespaceSelector:
+      matchLabels:
+        platform.genai/policy: enforced
+  variables:
+    # Pods and pod controllers alike: check the pod spec wherever it lives
+    - name: podSpec
+      expression: "object.kind == 'Pod' ? object.spec : object.spec.template.spec"
+    - name: approvedModels
+      expression: "['qwen2.5:0.5b', 'qwen2.5:1.5b', 'llama3.2:1b', 'llama3.2:3b', 'all-minilm', 'nomic-embed-text']"
+  validations:
+    # CHAT_MODEL / EMBED_MODEL configure the RAG API; MODELS lists what the loader downloads
+    - expression: >-
+        variables.podSpec.containers.all(c, !has(c.env) || c.env.all(e,
+          !(e.name in ['CHAT_MODEL', 'EMBED_MODEL', 'MODELS'])
+          || (has(e.value) && e.value.split(' ').all(m, m == '' || m in variables.approvedModels))))
+      messageExpression: "'Only approved models may be used: ' + variables.approvedModels.join(', ')"

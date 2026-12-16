@@ -1,0 +1,91 @@
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: rag-api
+  labels:
+    app.kubernetes.io/name: rag-api
+spec:
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: rag-api
+  endpoints:
+    - port: http
+      path: /metrics
+      interval: 15s
+---
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: genai
+  labels:
+    app.kubernetes.io/name: rag-api
+spec:
+  groups:
+    - name: genai.recording
+      rules:
+        - record: team:genai_tokens:rate5m
+          expr: sum by (team) (rate(genai_tokens_total[5m]))
+        - record: team:genai_cost_usd:increase24h
+          expr: sum by (team) (increase(genai_cost_usd_total[24h]))
+        - record: genai:answer_latency_seconds:p95_10m
+          expr: histogram_quantile(0.95, sum by (le) (rate(genai_request_duration_seconds_bucket{stage="total"}[10m])))
+        - record: genai:no_context_ratio:1h
+          expr: |
+            sum(increase(genai_requests_total{outcome="no_context"}[1h]))
+            /
+            sum(increase(genai_requests_total{outcome=~"answered|no_context"}[1h]))
+
+    - name: genai.alerts
+      rules:
+        - alert: RagApiDown
+          expr: absent(up{job="rag-api"} == 1)
+          for: 5m
+          labels:
+            severity: critical
+          annotations:
+            summary: RAG API is down
+            description: No healthy rag-api instance has been scraped for 5 minutes. See docs/runbooks/model-serving.md.
+
+        - alert: GenAISlowAnswers
+          expr: genai:answer_latency_seconds:p95_10m > 30
+          for: 10m
+          labels:
+            severity: warning
+          annotations:
+            summary: Answers are slow
+            description: "95th percentile answer time is {{ $value | humanizeDuration }}. See docs/runbooks/model-serving.md."
+
+        - alert: GenAIModelErrors
+          expr: sum(increase(genai_requests_total{outcome="model_error"}[5m])) > 0
+          for: 5m
+          labels:
+            severity: warning
+          annotations:
+            summary: The model service is failing requests
+            description: The RAG API could not reach the model server. See docs/runbooks/model-serving.md.
+
+        - alert: GenAIPromptInjectionSpike
+          expr: sum by (team) (increase(genai_guardrail_events_total{kind="prompt_injection"}[10m])) > 5
+          labels:
+            severity: warning
+            category: security
+          annotations:
+            summary: "Repeated prompt injection attempts from team {{ $labels.team }}"
+            description: "{{ $value }} blocked prompt-injection attempts in 10 minutes. Check whether the team's API key is being misused. See docs/security-controls.md."
+
+        - alert: GenAITeamBudgetNearlyUsed
+          expr: genai_team_budget_remaining_tokens / genai_team_budget_tokens < 0.1
+          labels:
+            severity: info
+          annotations:
+            summary: "Team {{ $labels.team }} has used 90% of today's token budget"
+            description: Requests will be refused with 429 when the budget runs out. See docs/cost-and-budgets.md.
+
+        - alert: GenAIKnowledgeGap
+          expr: genai:no_context_ratio:1h > 0.3 and sum(increase(genai_requests_total[1h])) > 20
+          for: 30m
+          labels:
+            severity: info
+          annotations:
+            summary: Many questions have no answer in the knowledge base
+            description: "{{ $value | humanizePercentage }} of questions found no relevant documentation. See docs/runbooks/knowledge-base.md."

@@ -1,0 +1,40 @@
+# Every workload carries the team and cost centre it belongs to, so cluster and model
+# spend can be charged back. No labels, no deployment.
+apiVersion: policies.kyverno.io/v1
+kind: ValidatingPolicy
+metadata:
+  name: require-cost-allocation-labels
+  annotations:
+    policies.kyverno.io/title: Require cost-allocation labels
+    policies.kyverno.io/category: FinOps
+spec:
+  validationActions: ["Deny"]
+  failurePolicy: Fail
+  matchConstraints:
+    resourceRules:
+      - apiGroups: [""]
+        apiVersions: ["v1"]
+        operations: ["CREATE", "UPDATE"]
+        resources: ["pods"]
+      - apiGroups: ["apps"]
+        apiVersions: ["v1"]
+        operations: ["CREATE", "UPDATE"]
+        resources: ["deployments", "statefulsets", "daemonsets"]
+      - apiGroups: ["batch"]
+        apiVersions: ["v1"]
+        operations: ["CREATE", "UPDATE"]
+        resources: ["jobs"]
+    # Applies to namespaces that opt in, such as genai and team namespaces
+    namespaceSelector:
+      matchLabels:
+        platform.genai/policy: enforced
+  validations:
+    - expression: >-
+        object.kind == 'Pod'
+          ? (has(object.metadata.labels)
+             && 'platform.genai/team' in object.metadata.labels
+             && 'platform.genai/cost-center' in object.metadata.labels)
+          : (has(object.spec.template.metadata.labels)
+             && 'platform.genai/team' in object.spec.template.metadata.labels
+             && 'platform.genai/cost-center' in object.spec.template.metadata.labels)
+      message: "Pods must be labelled platform.genai/team and platform.genai/cost-center for cost allocation."

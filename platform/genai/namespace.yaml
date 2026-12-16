@@ -1,0 +1,10 @@
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: genai
+  labels:
+    # Strictest Pod Security Standard, enforced by Kubernetes itself
+    pod-security.kubernetes.io/enforce: restricted
+    pod-security.kubernetes.io/warn: restricted
+    # Opts the namespace in to the platform's Kyverno policies
+    platform.genai/policy: enforced

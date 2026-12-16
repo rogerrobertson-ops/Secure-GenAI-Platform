@@ -1,0 +1,328 @@
+# One compliant workload, then workloads that each break exactly one policy
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: good-app
+  namespace: genai
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: x
+  template:
+    metadata:
+      labels:
+        app: x
+        platform.genai/team: payments
+        platform.genai/cost-center: cc-1001
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+      - name: app
+        image: rag-api:1.0.0
+        env:
+        - name: CHAT_MODEL
+          value: qwen2.5:0.5b
+        - name: EMBED_MODEL
+          value: all-minilm
+        securityContext:
+          allowPrivilegeEscalation: false
+          readOnlyRootFilesystem: true
+          capabilities:
+            drop:
+            - ALL
+        resources:
+          requests:
+            cpu: 100m
+            memory: 128Mi
+          limits:
+            memory: 256Mi
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: no-cost-labels
+  namespace: genai
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: x
+  template:
+    metadata:
+      labels:
+        app: x
+        platform.genai/team: payments
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+      - name: app
+        image: rag-api:1.0.0
+        env:
+        - name: CHAT_MODEL
+          value: qwen2.5:0.5b
+        - name: EMBED_MODEL
+          value: all-minilm
+        securityContext:
+          allowPrivilegeEscalation: false
+          readOnlyRootFilesystem: true
+          capabilities:
+            drop:
+            - ALL
+        resources:
+          requests:
+            cpu: 100m
+            memory: 128Mi
+          limits:
+            memory: 256Mi
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: no-limits
+  namespace: genai
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: x
+  template:
+    metadata:
+      labels:
+        app: x
+        platform.genai/team: payments
+        platform.genai/cost-center: cc-1001
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+      - name: app
+        image: rag-api:1.0.0
+        env:
+        - name: CHAT_MODEL
+          value: qwen2.5:0.5b
+        - name: EMBED_MODEL
+          value: all-minilm
+        securityContext:
+          allowPrivilegeEscalation: false
+          readOnlyRootFilesystem: true
+          capabilities:
+            drop:
+            - ALL
+        resources:
+          requests:
+            cpu: 100m
+            memory: 128Mi
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: runs-as-root
+  namespace: genai
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: x
+  template:
+    metadata:
+      labels:
+        app: x
+        platform.genai/team: payments
+        platform.genai/cost-center: cc-1001
+    spec:
+      securityContext:
+        runAsNonRoot: false
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+      - name: app
+        image: rag-api:1.0.0
+        env:
+        - name: CHAT_MODEL
+          value: qwen2.5:0.5b
+        - name: EMBED_MODEL
+          value: all-minilm
+        securityContext:
+          allowPrivilegeEscalation: false
+          readOnlyRootFilesystem: true
+          capabilities:
+            drop:
+            - ALL
+        resources:
+          requests:
+            cpu: 100m
+            memory: 128Mi
+          limits:
+            memory: 256Mi
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: latest-tag
+  namespace: genai
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: x
+  template:
+    metadata:
+      labels:
+        app: x
+        platform.genai/team: payments
+        platform.genai/cost-center: cc-1001
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+      - name: app
+        image: rag-api:latest
+        env:
+        - name: CHAT_MODEL
+          value: qwen2.5:0.5b
+        - name: EMBED_MODEL
+          value: all-minilm
+        securityContext:
+          allowPrivilegeEscalation: false
+          readOnlyRootFilesystem: true
+          capabilities:
+            drop:
+            - ALL
+        resources:
+          requests:
+            cpu: 100m
+            memory: 128Mi
+          limits:
+            memory: 256Mi
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: unapproved-registry
+  namespace: genai
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: x
+  template:
+    metadata:
+      labels:
+        app: x
+        platform.genai/team: payments
+        platform.genai/cost-center: cc-1001
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+      - name: app
+        image: evil.example.com/miner:1.0
+        env:
+        - name: CHAT_MODEL
+          value: qwen2.5:0.5b
+        - name: EMBED_MODEL
+          value: all-minilm
+        securityContext:
+          allowPrivilegeEscalation: false
+          readOnlyRootFilesystem: true
+          capabilities:
+            drop:
+            - ALL
+        resources:
+          requests:
+            cpu: 100m
+            memory: 128Mi
+          limits:
+            memory: 256Mi
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: unapproved-model
+  namespace: genai
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: x
+  template:
+    metadata:
+      labels:
+        app: x
+        platform.genai/team: payments
+        platform.genai/cost-center: cc-1001
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+      - name: app
+        image: rag-api:1.0.0
+        env:
+        - name: CHAT_MODEL
+          value: llama3.1:405b
+        - name: EMBED_MODEL
+          value: all-minilm
+        securityContext:
+          allowPrivilegeEscalation: false
+          readOnlyRootFilesystem: true
+          capabilities:
+            drop:
+            - ALL
+        resources:
+          requests:
+            cpu: 100m
+            memory: 128Mi
+          limits:
+            memory: 256Mi
+---
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: loader-unapproved
+  namespace: genai
+spec:
+  template:
+    metadata:
+      labels:
+        app: x
+        platform.genai/team: payments
+        platform.genai/cost-center: cc-1001
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+      - name: app
+        image: ollama/ollama:0.17.7
+        env:
+        - name: MODELS
+          value: qwen2.5:0.5b some-unreviewed-model:7b
+        securityContext:
+          allowPrivilegeEscalation: false
+          readOnlyRootFilesystem: true
+          capabilities:
+            drop:
+            - ALL
+        resources:
+          requests:
+            cpu: 100m
+            memory: 128Mi
+          limits:
+            memory: 256Mi
+      restartPolicy: Never

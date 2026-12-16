@@ -1,0 +1,5 @@
+apiVersion: v2
+name: platform-apps
+description: Argo CD app of apps. One Application per platform layer, synced in order.
+type: application
+version: 1.0.0

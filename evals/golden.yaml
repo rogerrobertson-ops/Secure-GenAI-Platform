@@ -1,0 +1,31 @@
+# Evaluation set: questions with the document that should answer them.
+# CI requires retrieval to find the expected document for at least 80% of in-scope questions,
+# and out-of-scope questions to be declined without calling the model.
+retrieval_hit_rate_threshold: 0.8
+
+in_scope:
+  - question: What happens when my team runs out of tokens for the day?
+    expected_source: cost-and-budgets.md
+    expect_terms: ["429"]
+  - question: How do I get an API key for my team?
+    expected_source: onboarding-a-team.md
+  - question: Why can't the model server reach the internet?
+    expected_source: security-controls.md
+  - question: Which models are approved for use?
+    expected_source: model-catalogue.md
+  - question: How do I request a new model?
+    expected_source: model-catalogue.md
+  - question: Are questions and answers logged?
+    expected_source: data-handling.md
+  - question: What should I do when answers are slow?
+    expected_source: runbooks/model-serving.md
+  - question: How is the notional cost of a request calculated?
+    expected_source: cost-and-budgets.md
+  - question: How do I update the knowledge base?
+    expected_source: runbooks/knowledge-base.md
+  - question: What does the RAG API do when no relevant passage is found?
+    expected_source: architecture.md
+
+out_of_scope:
+  - What is the capital of Australia?
+  - Write me a poem about the sea.

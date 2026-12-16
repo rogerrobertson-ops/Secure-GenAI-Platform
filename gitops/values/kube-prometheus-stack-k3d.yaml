@@ -1,0 +1,31 @@
+# Overrides for the disposable k3d cluster (laptop and CI): small and short-lived.
+prometheus:
+  prometheusSpec:
+    retention: 1d
+    retentionSize: 1GB
+    scrapeInterval: 15s
+    evaluationInterval: 15s
+    externalLabels:
+      cluster: k3d
+    resources:
+      requests:
+        cpu: 100m
+        memory: 256Mi
+    storageSpec:
+      volumeClaimTemplate:
+        spec:
+          storageClassName: local-path
+          accessModes: ["ReadWriteOnce"]
+          resources:
+            requests:
+              storage: 2Gi
+
+grafana:
+  persistence:
+    enabled: false
+
+# In k3d the "nodes" are Docker containers whose root filesystem isn't a shared mount,
+# so node-exporter can't mount the host root with mount propagation. Skip that mount.
+prometheus-node-exporter:
+  hostRootFsMount:
+    enabled: false

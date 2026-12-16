@@ -1,0 +1,5 @@
+*
+!services/rag-api/requirements.txt
+!services/rag-api/app/
+!docs/
+**/__pycache__

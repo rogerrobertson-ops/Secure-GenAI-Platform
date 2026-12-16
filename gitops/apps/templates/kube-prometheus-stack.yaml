@@ -1,0 +1,37 @@
+# Wave -2: monitoring first, so its CRDs (ServiceMonitor, PrometheusRule) exist for later layers
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: kube-prometheus-stack
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "-2"
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+spec:
+  project: default
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: monitoring
+  sources:
+    - repoURL: https://prometheus-community.github.io/helm-charts
+      chart: kube-prometheus-stack
+      targetRevision: {{ .Values.charts.kubePrometheusStack | quote }}
+      helm:
+        releaseName: kps
+        valueFiles:
+          - $values/gitops/values/kube-prometheus-stack.yaml
+          {{- if eq .Values.profile "k3d" }}
+          - $values/gitops/values/kube-prometheus-stack-k3d.yaml
+          {{- end }}
+    - repoURL: {{ .Values.repoURL }}
+      targetRevision: {{ .Values.revision }}
+      ref: values
+  syncPolicy:
+    {{- include "platform.syncPolicy" . | nindent 4 }}
+    syncOptions:
+      - CreateNamespace=true
+      - ServerSideApply=true
+    managedNamespaceMetadata:
+      labels:
+        pod-security.kubernetes.io/enforce: privileged # node-exporter needs host access

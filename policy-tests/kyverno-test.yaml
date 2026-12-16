@@ -1,0 +1,87 @@
+# kyverno test policy-tests/   (also run in CI)
+apiVersion: cli.kyverno.io/v1alpha1
+kind: Test
+metadata:
+  name: platform-policies
+policies:
+- ../platform/policies/cost-allocation-labels.yaml
+- ../platform/policies/resource-limits.yaml
+- ../platform/policies/hardened-containers.yaml
+- ../platform/policies/image-sources.yaml
+- ../platform/policies/approved-models.yaml
+resources:
+- resources.yaml
+variables: values.yaml
+results:
+- isValidatingPolicy: true
+  policy: require-cost-allocation-labels
+  kind: Deployment
+  resources:
+  - good-app
+  result: pass
+- isValidatingPolicy: true
+  policy: require-resource-limits
+  kind: Deployment
+  resources:
+  - good-app
+  result: pass
+- isValidatingPolicy: true
+  policy: require-hardened-containers
+  kind: Deployment
+  resources:
+  - good-app
+  result: pass
+- isValidatingPolicy: true
+  policy: restrict-image-sources
+  kind: Deployment
+  resources:
+  - good-app
+  result: pass
+- isValidatingPolicy: true
+  policy: approved-models-only
+  kind: Deployment
+  resources:
+  - good-app
+  result: pass
+- isValidatingPolicy: true
+  policy: require-cost-allocation-labels
+  kind: Deployment
+  resources:
+  - no-cost-labels
+  result: fail
+- isValidatingPolicy: true
+  policy: require-resource-limits
+  kind: Deployment
+  resources:
+  - no-limits
+  result: fail
+- isValidatingPolicy: true
+  policy: require-hardened-containers
+  kind: Deployment
+  resources:
+  - runs-as-root
+  result: fail
+- isValidatingPolicy: true
+  policy: restrict-image-sources
+  kind: Deployment
+  resources:
+  - latest-tag
+  result: fail
+- isValidatingPolicy: true
+  policy: restrict-image-sources
+  kind: Deployment
+  resources:
+  - unapproved-registry
+  result: fail
+- isValidatingPolicy: true
+  policy: approved-models-only
+  kind: Deployment
+  resources:
+  - unapproved-model
+  result: fail
+- isValidatingPolicy: true
+  policy: approved-models-only
+  kind: Job
+  resources:
+  - loader-unapproved
+  result: fail

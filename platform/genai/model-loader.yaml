@@ -1,0 +1,79 @@
+# Downloads the approved models onto the model volume. The only workload allowed to reach the
+# internet, and only on HTTPS. Kyverno checks MODELS against the approved model list.
+# Runs as an Argo CD sync hook after the model server is up, and again on every sync.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: model-loader
+  labels:
+    app.kubernetes.io/name: model-loader
+  annotations:
+    argocd.argoproj.io/hook: Sync
+    argocd.argoproj.io/hook-delete-policy: BeforeHookCreation
+    argocd.argoproj.io/sync-wave: "1"
+spec:
+  backoffLimit: 3
+  activeDeadlineSeconds: 1800
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: model-loader
+    spec:
+      restartPolicy: OnFailure
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+        fsGroup: 1000
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: loader
+          image: ollama/ollama:0.17.7
+          command: ["/bin/sh", "-c"]
+          args:
+            - |
+              set -e
+              ollama serve > /tmp/serve.log 2>&1 &
+              for i in $(seq 1 30); do ollama list > /dev/null 2>&1 && break; sleep 1; done
+              for model in $MODELS; do
+                echo "pulling $model"
+                ollama pull "$model"
+              done
+              ollama list
+          env:
+            - name: MODELS
+              value: "qwen2.5:0.5b all-minilm"
+            - name: OLLAMA_HOST
+              value: 127.0.0.1:11434
+            - name: OLLAMA_MODELS
+              value: /models
+            - name: HOME
+              value: /home/ollama
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          resources:
+            requests:
+              cpu: 250m
+              memory: 256Mi
+            limits:
+              memory: 1Gi
+          volumeMounts:
+            - name: models
+              mountPath: /models
+            - name: home
+              mountPath: /home/ollama
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: models
+          persistentVolumeClaim:
+            claimName: ollama-models
+        - name: home
+          emptyDir: {}
+        - name: tmp
+          emptyDir: {}

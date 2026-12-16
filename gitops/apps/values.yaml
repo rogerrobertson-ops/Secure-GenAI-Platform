@@ -1,0 +1,14 @@
+# Set by scripts/bootstrap.sh (or your own root Application) per environment
+repoURL: https://github.com/rogerrobertson-ops/Secure-GenAI-Platform.git
+revision: main
+
+# k3d: small local/CI cluster. production: no k3d overlays.
+profile: k3d
+
+ragApi:
+  image: rag-api
+  tag: local
+
+charts:
+  kubePrometheusStack: 96.3.0
+  kyverno: 3.9.2

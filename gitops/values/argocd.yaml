@@ -1,0 +1,23 @@
+# Argo CD itself, installed by scripts/bootstrap.sh
+dex:
+  enabled: false
+notifications:
+  enabled: false
+
+configs:
+  params:
+    server.insecure: true # reached only through kubectl port-forward here; put TLS ingress in front in production
+  cm:
+    timeout.reconciliation: 60s
+    # Report child Application health, so sync waves in the app of apps wait for each layer
+    resource.customizations.health.argoproj.io_Application: |
+      hs = {}
+      hs.status = "Progressing"
+      hs.message = ""
+      if obj.status ~= nil and obj.status.health ~= nil then
+        hs.status = obj.status.health.status
+        if obj.status.health.message ~= nil then
+          hs.message = obj.status.health.message
+        end
+      end
+      return hs

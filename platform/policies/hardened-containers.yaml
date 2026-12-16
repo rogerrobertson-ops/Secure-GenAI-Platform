@@ -1,0 +1,48 @@
+# Checked here as well as by the namespace's restricted Pod Security level, so violations are
+# caught in CI (kyverno test) before anything reaches a cluster.
+apiVersion: policies.kyverno.io/v1
+kind: ValidatingPolicy
+metadata:
+  name: require-hardened-containers
+  annotations:
+    policies.kyverno.io/title: Require hardened containers
+    policies.kyverno.io/category: Security
+spec:
+  validationActions: ["Deny"]
+  failurePolicy: Fail
+  matchConstraints:
+    resourceRules:
+      - apiGroups: [""]
+        apiVersions: ["v1"]
+        operations: ["CREATE", "UPDATE"]
+        resources: ["pods"]
+      - apiGroups: ["apps"]
+        apiVersions: ["v1"]
+        operations: ["CREATE", "UPDATE"]
+        resources: ["deployments", "statefulsets", "daemonsets"]
+      - apiGroups: ["batch"]
+        apiVersions: ["v1"]
+        operations: ["CREATE", "UPDATE"]
+        resources: ["jobs"]
+    # Applies to namespaces that opt in, such as genai and team namespaces
+    namespaceSelector:
+      matchLabels:
+        platform.genai/policy: enforced
+  variables:
+    # Pods and pod controllers alike: check the pod spec wherever it lives
+    - name: podSpec
+      expression: "object.kind == 'Pod' ? object.spec : object.spec.template.spec"
+  validations:
+    - expression: >-
+        has(variables.podSpec.securityContext)
+        && has(variables.podSpec.securityContext.runAsNonRoot)
+        && variables.podSpec.securityContext.runAsNonRoot == true
+      message: "Pods must set securityContext.runAsNonRoot: true."
+    - expression: >-
+        variables.podSpec.containers.all(c,
+          has(c.securityContext)
+          && has(c.securityContext.allowPrivilegeEscalation) && c.securityContext.allowPrivilegeEscalation == false
+          && has(c.securityContext.readOnlyRootFilesystem) && c.securityContext.readOnlyRootFilesystem == true
+          && has(c.securityContext.capabilities) && has(c.securityContext.capabilities.drop)
+          && 'ALL' in c.securityContext.capabilities.drop)
+      message: "Containers must disallow privilege escalation, use a read-only root filesystem and drop all capabilities."

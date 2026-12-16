@@ -1,0 +1,64 @@
+# Embeds the knowledge base (the docs/ folder, baked into the rag-api image) into pgvector.
+# Idempotent: unchanged chunks are skipped, removed ones deleted. Runs after the models load.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: knowledge-ingest
+  labels:
+    app.kubernetes.io/name: knowledge-ingest
+  annotations:
+    argocd.argoproj.io/hook: Sync
+    argocd.argoproj.io/hook-delete-policy: BeforeHookCreation
+    argocd.argoproj.io/sync-wave: "2"
+spec:
+  backoffLimit: 4
+  activeDeadlineSeconds: 900
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: knowledge-ingest
+        platform.genai/model-client: "true"
+        platform.genai/db-client: "true"
+    spec:
+      restartPolicy: OnFailure
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: ingest
+          image: rag-api
+          imagePullPolicy: IfNotPresent
+          command: ["python", "-m", "app.ingest"]
+          env:
+            - name: MODEL_API_URL
+              value: http://ollama:11434/v1
+            - name: EMBED_MODEL
+              value: all-minilm
+            - name: EMBED_DIM
+              value: "384"
+            - name: DATABASE_URL
+              valueFrom:
+                secretKeyRef:
+                  name: rag-api-db
+                  key: url
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          resources:
+            requests:
+              cpu: 100m
+              memory: 128Mi
+            limits:
+              memory: 512Mi
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: tmp
+          emptyDir: {}

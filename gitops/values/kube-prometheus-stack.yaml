@@ -1,0 +1,180 @@
+# kube-prometheus-stack values (shared with the Kubernetes-K3s-Prometheus-Stack repo), tuned for K3s.
+# Installed by Argo CD as release "kps" in namespace "monitoring".
+
+# Short, predictable names: kps-prometheus, kps-alertmanager, kps-operator, kps-grafana
+fullnameOverride: kps
+
+# ── K3s specifics ─────────────────────────────────────────────────────────────
+# K3s runs the API server, controller-manager, scheduler and kube-proxy inside one process,
+# with an embedded datastore instead of a separate etcd. The chart's dedicated scrapes for
+# those components find nothing, so their targets (and alerts) would show as permanently
+# down. Their health is covered by the API server and kubelet metrics instead.
+kubeControllerManager:
+  enabled: false
+kubeScheduler:
+  enabled: false
+kubeProxy:
+  enabled: false
+kubeEtcd:
+  enabled: false
+
+defaultRules:
+  rules:
+    etcd: false
+    kubeControllerManager: false
+    kubeProxy: false
+    kubeSchedulerAlerting: false
+    kubeSchedulerRecording: false
+
+# ── Prometheus ────────────────────────────────────────────────────────────────
+prometheus:
+  prometheusSpec:
+    retention: 15d
+    retentionSize: 9GB
+    scrapeInterval: 30s
+    evaluationInterval: 30s
+    externalLabels:
+      cluster: k3s
+
+    # Pick up ServiceMonitors, PodMonitors, Probes and rules from every namespace,
+    # not only those labelled for this Helm release
+    serviceMonitorSelectorNilUsesHelmValues: false
+    podMonitorSelectorNilUsesHelmValues: false
+    probeSelectorNilUsesHelmValues: false
+    ruleSelectorNilUsesHelmValues: false
+
+    resources:
+      requests:
+        cpu: 200m
+        memory: 512Mi
+      limits:
+        memory: 2Gi
+
+    # Persistent storage on K3s's built-in local-path provisioner
+    storageSpec:
+      volumeClaimTemplate:
+        spec:
+          storageClassName: local-path
+          accessModes: ["ReadWriteOnce"]
+          resources:
+            requests:
+              storage: 10Gi
+
+# ── Alertmanager ──────────────────────────────────────────────────────────────
+alertmanager:
+  alertmanagerSpec:
+    retention: 120h
+    resources:
+      requests:
+        cpu: 20m
+        memory: 64Mi
+      limits:
+        memory: 256Mi
+    storage:
+      volumeClaimTemplate:
+        spec:
+          storageClassName: local-path
+          accessModes: ["ReadWriteOnce"]
+          resources:
+            requests:
+              storage: 1Gi
+
+  config:
+    global:
+      resolve_timeout: 5m
+    route:
+      receiver: "null"
+      group_by: ["namespace", "alertname"]
+      group_wait: 30s
+      group_interval: 5m
+      repeat_interval: 12h
+      routes:
+        # Watchdog always fires (proof the pipeline works); InfoInhibitor only feeds inhibition
+        - receiver: "null"
+          matchers: ['alertname =~ "Watchdog|InfoInhibitor"']
+        - receiver: team
+          matchers: ['severity =~ "warning|critical"']
+    inhibit_rules:
+      - source_matchers: ['severity = "critical"']
+        target_matchers: ['severity =~ "warning|info"']
+        equal: ["namespace", "alertname"]
+      - source_matchers: ['alertname = "InfoInhibitor"']
+        target_matchers: ['severity = "info"']
+        equal: ["namespace"]
+    receivers:
+      - name: "null"
+      # Add a destination here, for example:
+      #   slack_configs:
+      #     - api_url_file: /etc/alertmanager/secrets/alertmanager-slack/url
+      #       channel: "#alerts"
+      #       send_resolved: true
+      # and mount the Secret with alertmanager.alertmanagerSpec.secrets: [alertmanager-slack]
+      - name: team
+
+# ── Grafana ───────────────────────────────────────────────────────────────────
+grafana:
+  # Admin login from a Secret created by scripts/install-monitoring.sh (random password),
+  # never a default password in values
+  admin:
+    existingSecret: grafana-admin
+    userKey: admin-user
+    passwordKey: admin-password
+
+  defaultDashboardsTimezone: browser
+
+  persistence:
+    enabled: true
+    storageClassName: local-path
+    size: 2Gi
+
+  resources:
+    requests:
+      cpu: 50m
+      memory: 128Mi
+    limits:
+      memory: 512Mi
+
+  grafana.ini:
+    analytics:
+      reporting_enabled: false
+      check_for_updates: false
+    security:
+      disable_gravatar: true
+      cookie_samesite: strict
+    users:
+      allow_sign_up: false
+    auth.anonymous:
+      enabled: false
+
+  # Load dashboards from ConfigMaps labelled grafana_dashboard=1 in any namespace
+  sidecar:
+    dashboards:
+      enabled: true
+      label: grafana_dashboard
+      labelValue: "1"
+      searchNamespace: ALL
+
+# ── Exporters ─────────────────────────────────────────────────────────────────
+kube-state-metrics:
+  resources:
+    requests:
+      cpu: 10m
+      memory: 64Mi
+    limits:
+      memory: 256Mi
+
+prometheus-node-exporter:
+  resources:
+    requests:
+      cpu: 10m
+      memory: 32Mi
+    limits:
+      memory: 128Mi
+
+prometheusOperator:
+  resources:
+    requests:
+      cpu: 50m
+      memory: 64Mi
+    limits:
+      memory: 256Mi

@@ -1,0 +1,26 @@
+# Wave 1: the GenAI workloads, admitted only if they pass the policies above
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: genai
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "1"
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+spec:
+  project: default
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: genai
+  source:
+    repoURL: {{ .Values.repoURL }}
+    targetRevision: {{ .Values.revision }}
+    path: platform/genai
+    kustomize:
+      images:
+        - rag-api={{ .Values.ragApi.image }}:{{ .Values.ragApi.tag }}
+  syncPolicy:
+    {{- include "platform.syncPolicy" . | nindent 4 }}
+    syncOptions:
+      - SkipDryRunOnMissingResource=true

@@ -1,0 +1,131 @@
+# The RAG API: team authentication, guardrails, token budgets, retrieval and generation.
+apiVersion: v1
+kind: Service
+metadata:
+  name: rag-api
+  labels:
+    app.kubernetes.io/name: rag-api
+spec:
+  selector:
+    app.kubernetes.io/name: rag-api
+  ports:
+    - name: http
+      port: 8080
+      targetPort: http
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: rag-api
+  labels:
+    app.kubernetes.io/name: rag-api
+  annotations:
+    argocd.argoproj.io/sync-wave: "3" # after the knowledge base is loaded
+spec:
+  replicas: 2
+  strategy:
+    rollingUpdate:
+      maxUnavailable: 0
+      maxSurge: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: rag-api
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: rag-api
+        platform.genai/model-client: "true"
+        platform.genai/db-client: "true"
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        seccompProfile:
+          type: RuntimeDefault
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: kubernetes.io/hostname
+          whenUnsatisfiable: ScheduleAnyway
+          labelSelector:
+            matchLabels:
+              app.kubernetes.io/name: rag-api
+      containers:
+        - name: rag-api
+          image: rag-api
+          imagePullPolicy: IfNotPresent
+          ports:
+            - name: http
+              containerPort: 8080
+          env:
+            # Models must be on the approved list (platform/policies/approved-models.yaml)
+            - name: CHAT_MODEL
+              value: qwen2.5:0.5b
+            - name: EMBED_MODEL
+              value: all-minilm
+            - name: EMBED_DIM
+              value: "384"
+            - name: MODEL_API_URL
+              value: http://ollama:11434/v1
+            - name: TOP_K
+              value: "4"
+            - name: MIN_RELEVANCE
+              value: "0.35"
+            - name: MAX_ANSWER_TOKENS
+              value: "300"
+            - name: PRICE_INPUT_PER_1K
+              value: "0.0005"
+            - name: PRICE_OUTPUT_PER_1K
+              value: "0.0015"
+            - name: TEAMS_FILE
+              value: /etc/rag-api/teams.json
+            - name: DATABASE_URL
+              valueFrom:
+                secretKeyRef:
+                  name: rag-api-db
+                  key: url
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          resources:
+            requests:
+              cpu: 100m
+              memory: 128Mi
+            limits:
+              memory: 512Mi
+          readinessProbe:
+            httpGet:
+              path: /readyz
+              port: http
+            periodSeconds: 10
+            timeoutSeconds: 5
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            periodSeconds: 20
+          volumeMounts:
+            - name: teams
+              mountPath: /etc/rag-api
+              readOnly: true
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: teams
+          secret:
+            secretName: rag-api-teams
+        - name: tmp
+          emptyDir: {}
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: rag-api
+spec:
+  minAvailable: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: rag-api
