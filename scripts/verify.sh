@@ -61,7 +61,7 @@ for bad in no-cost-labels no-limits runs-as-root latest-tag unapproved-registry 
     fail "$bad was admitted"
   fi
   grep -q "denied the request" <<< "$out" || fail "$bad failed for the wrong reason: $out"
-  pass "$bad rejected: $(grep -o 'policy [a-z-]*' <<< "$out" | head -1)"
+  pass "$bad rejected: $(sed -n 's/.*denied the request: //p' <<< "$out" | head -1 | cut -c1-110)"
 done
 
 echo "== Network isolation"
@@ -71,10 +71,20 @@ if kubectl -n genai exec deploy/ollama -- timeout 20 ollama pull all-minilm >/de
 fi
 pass "model server has no internet egress"
 
-# probe <namespace>: run a pod that calls the API and report whether it got through
+# probe <namespace>: run a pod that calls the API (several attempts, since network policy
+# rules for a brand-new pod can take a few seconds to apply) and report whether it got through
 probe() {
   kubectl -n "$1" run probe --restart=Never --image="rag-api:$RAG_API_TAG" --image-pull-policy=IfNotPresent \
-    --command -- python -c "import urllib.request; urllib.request.urlopen('http://rag-api.genai:8080/healthz', timeout=5)" >/dev/null
+    --command -- python -c "
+import sys, time, urllib.request
+for attempt in range(6):
+    try:
+        urllib.request.urlopen('http://rag-api.genai:8080/healthz', timeout=5)
+        sys.exit(0)
+    except Exception as error:
+        print(f'attempt {attempt + 1}: {error}', flush=True)
+        time.sleep(2)
+sys.exit(1)" >/dev/null
   local phase=""
   for _ in $(seq 60); do
     phase=$(kubectl -n "$1" get pod probe -o jsonpath='{.status.phase}')
@@ -88,7 +98,7 @@ kubectl create namespace verify-team >/dev/null
 kubectl label namespace verify-team platform.genai/api-access=true >/dev/null
 [[ "$(probe verify-no-access)" == Failed ]] || fail "a namespace without access reached the API"
 pass "API unreachable from a namespace without platform.genai/api-access"
-[[ "$(probe verify-team)" == Succeeded ]] || fail "a namespace with access could not reach the API"
+[[ "$(probe verify-team)" == Succeeded ]] || fail "a namespace with access could not reach the API: $(kubectl -n verify-team logs probe)"
 pass "API reachable from a namespace with platform.genai/api-access=true"
 
 echo "== API and guardrails"
