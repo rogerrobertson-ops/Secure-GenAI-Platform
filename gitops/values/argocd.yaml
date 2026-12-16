@@ -9,6 +9,10 @@ configs:
     server.insecure: true # reached only through kubectl port-forward here; put TLS ingress in front in production
   cm:
     timeout.reconciliation: 60s
+    # Aggregated ClusterRoles (Kyverno ships several) get their rules filled in by Kubernetes;
+    # don't report that as drift
+    resource.compareoptions: |
+      ignoreAggregatedRoles: true
     # Report child Application health, so sync waves in the app of apps wait for each layer
     resource.customizations.health.argoproj.io_Application: |
       hs = {}

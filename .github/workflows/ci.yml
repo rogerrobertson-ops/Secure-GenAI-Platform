@@ -156,7 +156,10 @@ jobs:
       - name: Diagnostics
         if: failure()
         run: |
-          kubectl -n argocd get applications -o yaml | grep -A12 -E '^    (conditions|operationState):' | head -150 || true
+          kubectl -n argocd get applications -o json | jq -r '.items[] | "== \(.metadata.name): \(.status.sync.status)/\(.status.health.status) \(.status.operationState.phase // "") \(.status.operationState.message // "")",
+            ((.status.resources // [])[] | select(.status != "Synced" or ((.health.status // "Healthy") != "Healthy"))
+            | "   \(.kind)/\(.namespace // "")/\(.name) \(.status) \(.health.status // "") \(.health.message // "")"),
+            ((.status.conditions // [])[] | "   condition \(.type): \(.message)")' || true
           kubectl get pods -A -o wide
           kubectl get events -A --sort-by=.lastTimestamp | tail -80
           kubectl -n genai describe pods | tail -120

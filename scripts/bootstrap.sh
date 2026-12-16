@@ -102,16 +102,30 @@ spec:
 YAML
 
 echo "== Waiting for every layer to sync (models download on first run)"
+# The root app and every child app must be Synced and Healthy with no sync still running;
+# a child that has only just started syncing can briefly report Healthy.
+expected=$(( $(find "$REPO_ROOT/gitops/apps/templates" -name '*.yaml' | wc -l) + 1 ))
+all_synced() {
+  kubectl -n argocd get applications -o json | jq -e --argjson n "$expected" '
+    (.items | length) == $n and all(.items[];
+      .status.sync.status == "Synced" and .status.health.status == "Healthy"
+      and (.status.operationState.phase // "") == "Succeeded")' >/dev/null
+}
 deadline=$((SECONDS + ${SYNC_TIMEOUT:-1800}))
-until [[ "$(kubectl -n argocd get application platform -o jsonpath='{.status.sync.status}/{.status.health.status}' 2>/dev/null)" == "Synced/Healthy" ]]; do
+until all_synced; do
   if [[ $SECONDS -ge $deadline ]]; then
     kubectl -n argocd get applications
+    kubectl -n argocd get applications -o json | jq -r '.items[] | .metadata.name as $app
+      | (.status.resources // [])[] | select(.status != "Synced" or ((.health.status // "Healthy") != "Healthy"))
+      | "  \($app): \(.kind)/\(.name) \(.status) \(.health.status // "") \(.health.message // "")"'
     echo "Timed out waiting for the platform to become healthy" >&2
     exit 1
   fi
-  sleep 15
-  kubectl -n argocd get applications --no-headers 2>/dev/null \
-    | awk '{printf "  %-24s %-10s %s\n", $1, $2, $3}'
+  sleep 20
+  kubectl -n argocd get applications --no-headers \
+    -o custom-columns='A:.metadata.name,S:.status.sync.status,H:.status.health.status,P:.status.operationState.phase,M:.status.operationState.message' 2>/dev/null \
+    | awk '{printf "  %-22s %-10s %-12s %-10s", $1, $2, $3, $4; $1=$2=$3=$4=""; print substr($0, 1, 90)}'
+  echo
 done
 kubectl -n argocd get applications
-echo "Platform synced and healthy"
+echo "Platform synced and healthy in ${SECONDS}s"
