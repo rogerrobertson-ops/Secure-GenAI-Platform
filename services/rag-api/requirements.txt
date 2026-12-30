@@ -1,7 +1,7 @@
-fastapi==0.168.1
+fastapi==0.168.5
 uvicorn==0.58.0
 httpx==0.29.0
-psycopg[binary]==3.3.10
+psycopg[binary]==3.3.11
 psycopg-pool==3.3.4
 prometheus-client==0.27.0
 pydantic==2.14.4
